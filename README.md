@@ -4,6 +4,20 @@ A URL shortener with per-link analytics. Paste a long URL to get a short link an
 
 No accounts and no sign-up: anyone can shorten a link, and anyone who has the short code can see its stats.
 
+## Screenshots
+
+![Link analytics dashboard](screenshots/02-analytics-dark.png)
+
+| Shorten a link | My Links |
+| --- | --- |
+| ![Shorten page with the new short link and QR code](screenshots/01-shorten-success-light.png) | ![My Links history with status filters](screenshots/03-my-links-light.png) |
+
+| Light theme | Mobile |
+| --- | --- |
+| ![Link analytics in the light theme](screenshots/02-analytics-light.png) | <img src="screenshots/05-mobile-analytics-dark.png" alt="Link analytics on a phone" width="260"> |
+
+*The screenshots use demo data.*
+
 ## Features
 
 - **Short links**: a random 6-character code, or a custom alias you choose
