@@ -1,7 +1,7 @@
 /* =====================================================================
    ShortyLinks global styles.
-   Tokens and component classes (sl-*) come from the ShortyLinks design
-   (shorty.css). App-specific additions are at the bottom.
+   Design tokens first, then component classes (sl-*), then layout
+   overrides at the bottom.
    ===================================================================== */
 
 html, body { margin: 0; }
@@ -530,10 +530,9 @@ body { background: #f6f8fb; }
   .sl-root *, .sl-root *::before, .sl-root *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 
-/* ---------- App additions (not in the design file) ---------- */
+/* ---------- Layout overrides ---------- */
 
-/* The design positions toasts and the scrim inside a fixed-size artboard;
-   in the app they float over the viewport. */
+/* Toasts and the dialog scrim float over the viewport. */
 .sl-toasts { position: fixed; }
 .sl-scrim { position: fixed; }
 .sl-root { display: flex; flex-direction: column; }

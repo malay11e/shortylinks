@@ -8,9 +8,6 @@ out/
 *.swp
 *~
 
-# ---- Claude Code (per-user settings; launch.json is shared) ----
-.claude/settings.local.json
-
 # ---- OS files ----
 .DS_Store
 Thumbs.db
