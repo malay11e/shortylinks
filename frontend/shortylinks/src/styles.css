@@ -205,7 +205,7 @@ body { background: #f6f8fb; }
 .sl-narrow { width: 100%; max-width: 880px; margin-inline: auto; }
 .sl-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .sl-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.sl-only-mobile { display: none; }
+.sl-only-mobile { display: none !important; }
 
 /* ---------- Type ---------- */
 .sl-display { font-family: var(--sl-font-display); font-weight: 800; font-size: var(--sl-text-5xl); line-height: var(--sl-leading-tight); letter-spacing: -0.03em; }
@@ -500,7 +500,7 @@ body { background: #f6f8fb; }
   .sl-container { padding-inline: 16px; }
   .sl-page { padding-block: 24px 48px; gap: 24px; }
   .sl-only-desktop { display: none !important; }
-  .sl-only-mobile { display: flex; flex-direction: column; gap: 12px; }
+  .sl-only-mobile { display: flex !important; flex-direction: column; gap: 12px; }
   .sl-display { font-size: 40px; }
   .sl-h1 { font-size: 28px; }
   .sl-nav__inner { flex-wrap: wrap; gap: 8px 12px; min-height: 0; padding-block: 10px; }
@@ -568,3 +568,10 @@ body:has(.sl-root[data-theme="dark"]) { background: #0b1020; }
 
 /* Banner on the shorten page for non-field errors */
 .sl-banner .sl-btn--icon { align-self: flex-start; }
+
+/* Keep the short code whole: it wraps onto its own line instead of
+   breaking mid-word, and only breaks if it alone is too wide. */
+.sl-result__code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+
+/* Header cells fill the row height, so an empty header (actions) keeps its background. */
+.sl-dtable__th { align-self: stretch; }
