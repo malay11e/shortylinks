@@ -1,12 +1,12 @@
 package com.shortylinks.shortylinks.dto;
 
 import com.shortylinks.shortylinks.models.ClickEvent;
+import com.shortylinks.shortylinks.models.LinkStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -17,10 +17,14 @@ import java.util.Map;
 @AllArgsConstructor
 public class UrlAnalyticsResponse {
     private String shortCode;
+    private String shortUrl;
     private String originalUrl;
+    private LinkStatus status;
+    private Boolean isActive;
     private int totalClicks;
     private LocalDateTime createdAt;
     private LocalDateTime expiresAt;
+    private LocalDateTime deletedAt;
     private List<ClickEvent> recentClicks;
     private Map<String, Integer> clicksByReferrer;
     private Map<String, Integer> clicksByHour;

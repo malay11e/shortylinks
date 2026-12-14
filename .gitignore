@@ -1,0 +1,35 @@
+# ---- IDEs and editors ----
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+/.vscode/
+*.swp
+*~
+
+# ---- Claude Code (per-user settings; launch.json is shared) ----
+.claude/settings.local.json
+
+# ---- OS files ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- Environment and secrets ----
+.env
+.env.*
+!.env.example
+
+# ---- Logs ----
+*.log
+logs/
+
+# ---- Backend build output (also covered by backend/.gitignore) ----
+backend/.gradle/
+backend/build/
+
+# ---- Frontend build output (also covered by frontend/shortylinks/.gitignore) ----
+node_modules/
+dist/
+.angular/

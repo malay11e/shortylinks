@@ -1,5 +1,6 @@
 package com.shortylinks.shortylinks.services.ratelimit;
 
+import com.shortylinks.shortylinks.dto.RateLimitStatusResponse;
 import com.shortylinks.shortylinks.models.RateLimitData;
 import lombok.extern.slf4j.Slf4j;
 import lombok.RequiredArgsConstructor;
@@ -32,16 +33,15 @@ public class RateLimitService implements IRateLimitService {
     @Override
     public boolean isAllowed(String clientIp) {
         // rateLimit: ip address
-        String redisKey = REDIS_KEY_PREFIX + clientIp;
         LocalDateTime now = LocalDateTime.now();
-        RateLimitData data = getRateLimitDataFromRedis(redisKey);
+        RateLimitData data = loadData(clientIp);
         if (data == null) {
-            data = rateLimitData.computeIfAbsent(clientIp, k -> RateLimitData.builder()
+            data = RateLimitData.builder()
                     .minuteCount(0)
                     .hourCount(0)
                     .minuteWindowStart(now)
                     .hourWindowStart(now)
-                    .build());
+                    .build();
         }
 
         if (isWithinMinuteWindow(data, now)) {
@@ -65,7 +65,7 @@ public class RateLimitService implements IRateLimitService {
         }
         data.setHourCount(data.getHourCount() + 1);
         data.setMinuteCount(data.getMinuteCount() + 1);
-        saveRateLimitDataToRedis(redisKey, data);
+        saveData(clientIp, data);
         return true;
     }
 
@@ -78,12 +78,21 @@ public class RateLimitService implements IRateLimitService {
         return data.getHourWindowStart() != null && ChronoUnit.HOURS.between(data.getHourWindowStart(), now) < 1;
     }
 
-    private void saveRateLimitDataToRedis(String redisKey, RateLimitData data) {
+    /**
+     * Redis is the shared store; the local map keeps limits working on this
+     * instance when Redis is unreachable instead of failing every request.
+     */
+    private RateLimitData loadData(String clientIp) {
+        RateLimitData fromRedis = getRateLimitDataFromRedis(REDIS_KEY_PREFIX + clientIp);
+        return fromRedis != null ? fromRedis : rateLimitData.get(clientIp);
+    }
+
+    private void saveData(String clientIp, RateLimitData data) {
+        rateLimitData.put(clientIp, data);
         try {
-            redisTemplate.opsForValue().set(redisKey, data, 1, TimeUnit.HOURS);
+            redisTemplate.opsForValue().set(REDIS_KEY_PREFIX + clientIp, data, 1, TimeUnit.HOURS);
         } catch (Exception e) {
-            log.warn("Failed to save rate Limit data to Redis: {}", e.getMessage());
-            throw new RuntimeException(e);
+            log.warn("Failed to save rate limit data to Redis, using in-memory fallback: {}", e.getMessage());
         }
     }
 
@@ -98,8 +107,7 @@ public class RateLimitService implements IRateLimitService {
 
     @Override
     public int getRemainingRequest(String clientIp) {
-        String redisKey = REDIS_KEY_PREFIX + clientIp;
-        RateLimitData data = getRateLimitDataFromRedis(redisKey);
+        RateLimitData data = loadData(clientIp);
         if (data == null) {
             return requestPerMinute;
         }
@@ -115,18 +123,38 @@ public class RateLimitService implements IRateLimitService {
 
     @Override
     public long getTimeUntilReset(String clientIp) {
-        String redisKey = REDIS_KEY_PREFIX + clientIp;
-        RateLimitData data = getRateLimitDataFromRedis(redisKey);
-        if (data == null) {
-            return 0;
+        return getStatus(clientIp).getRetryAfterSeconds();
+    }
+
+    @Override
+    public RateLimitStatusResponse getStatus(String clientIp) {
+        RateLimitData data = loadData(clientIp);
+        LocalDateTime now = LocalDateTime.now();
+
+        boolean minuteOpen = data != null && isWithinMinuteWindow(data, now);
+        boolean hourOpen = data != null && isWithinHoursWindow(data, now);
+        int minuteRemaining = minuteOpen ? Math.max(0, requestPerMinute - data.getMinuteCount()) : requestPerMinute;
+        int hourRemaining = hourOpen ? Math.max(0, requestPerHour - data.getHourCount()) : requestPerHour;
+
+        long retryAfter = 0;
+        if (hourOpen && hourRemaining == 0) {
+            retryAfter = secondsUntil(now, data.getHourWindowStart().plusHours(1));
+        } else if (minuteOpen && minuteRemaining == 0) {
+            retryAfter = secondsUntil(now, data.getMinuteWindowStart().plusMinutes(1));
         }
 
-        LocalDateTime now = LocalDateTime.now();
-        if (data.getMinuteCount() >= requestPerMinute) {
-            LocalDateTime nextMinute = data.getMinuteWindowStart()
-                    .plusMinutes(1);
-            return ChronoUnit.SECONDS.between(now, nextMinute);
-        }
-        return 0;
+        return RateLimitStatusResponse.builder()
+                .minuteLimit(requestPerMinute)
+                .minuteRemaining(minuteRemaining)
+                .hourLimit(requestPerHour)
+                .hourRemaining(hourRemaining)
+                .retryAfterSeconds(retryAfter)
+                .build();
+    }
+
+    private long secondsUntil(LocalDateTime now, LocalDateTime target) {
+        // Round up so the client never retries a fraction of a second too early.
+        long millis = ChronoUnit.MILLIS.between(now, target);
+        return Math.max(1, (millis + 999) / 1000);
     }
 }

@@ -20,6 +20,8 @@ public class UrlData {
     private int clickCount;
     private String createdBy;
     private boolean isActive;
+    /** Set when the link was deleted through the API, so it can be told apart from an expired one. */
+    private LocalDateTime deletedAt;
     private List<ClickEvent> clickEventList;
-    
+
 }

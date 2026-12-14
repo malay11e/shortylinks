@@ -5,24 +5,27 @@ import com.shortylinks.shortylinks.dto.ShortenUrlResponse;
 import com.shortylinks.shortylinks.dto.UrlAnalyticsResponse;
 import com.shortylinks.shortylinks.dto.UrlStatsResponse;
 import com.shortylinks.shortylinks.models.ClickEvent;
+import com.shortylinks.shortylinks.models.LinkStatus;
 import com.shortylinks.shortylinks.models.UrlData;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.cglib.core.Local;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 @Service
@@ -43,6 +46,10 @@ public class UrlShortnerService implements IUrlShortnerService {
     @Value("${shortylink.cache.ttl-minutes}")
     private int cacheTtlMinutes;
 
+    /** Paths under /api that a custom alias must not shadow. */
+    private static final Set<String> RESERVED_ALIASES = Set.of(
+            "shorten", "stats", "analytics", "delete", "rate-limit", "links", "api");
+
     private static final String BASE_62_CHARS = "0987654321ABCDEGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
     @Override
@@ -52,6 +59,9 @@ public class UrlShortnerService implements IUrlShortnerService {
             shortCode = generateUniqueShortCode();
         } else {
             shortCode = shortCode.trim();
+            if (RESERVED_ALIASES.contains(shortCode.toLowerCase())) {
+                throw new IllegalArgumentException("That alias is reserved. Try another one.");
+            }
             if (shortCodeExists(shortCode)) {
                 throw new IllegalArgumentException("Custom Alias already exists!");
             }
@@ -67,8 +77,8 @@ public class UrlShortnerService implements IUrlShortnerService {
                 .clickEventList(new ArrayList<>())
                 .build();
         urlMappings.put(shortCode, urlData);
-        clickEvents.put(shortCode, new ArrayList<>());
-        cacheUrl(shortCode, shortenUrlRequest.getOriginalUrl());
+        clickEvents.put(shortCode, Collections.synchronizedList(new ArrayList<>()));
+        cacheUrl(urlData);
         log.info("Created short URL: {} -> {}", shortCode, shortenUrlRequest.getOriginalUrl());
         return ShortenUrlResponse.builder()
                 .shortUrl(buildShortUrl(shortCode))
@@ -81,20 +91,28 @@ public class UrlShortnerService implements IUrlShortnerService {
 
     @Override
     public Optional<String> getOriginalUrl(String shortCode) {
+        UrlData urlData = urlMappings.get(shortCode);
+        if (urlData != null) {
+            // The in-memory record is the source of truth: never serve a cached
+            // redirect for a link that was deleted or has expired.
+            if (!urlData.isActive()) {
+                return Optional.empty();
+            }
+            if (isExpired(urlData)) {
+                urlData.setActive(false);
+                deleteCachedUrl(shortCode);
+                return Optional.empty();
+            }
+        }
         String cachedUrl = getCachedUrl(shortCode);
         if (cachedUrl != null) {
             return Optional.of(cachedUrl);
         }
-        UrlData urlData = urlMappings.get(shortCode);
-        if (urlData != null && urlData.isActive()) {
-            if (isExpired(urlData)) {
-                urlData.setActive(false);
-                return Optional.empty();
-            }
-            cacheUrl(shortCode, urlData.getOrginalUrl());
-            return Optional.of(urlData.getOrginalUrl());
+        if (urlData == null) {
+            return Optional.empty();
         }
-        return Optional.empty();
+        cacheUrl(urlData);
+        return Optional.of(urlData.getOrginalUrl());
     }
 
     @Override
@@ -108,7 +126,8 @@ public class UrlShortnerService implements IUrlShortnerService {
                     .userAgent(userAgent)
                     .referrer(referrer)
                     .build();
-            clickEvents.get(shortcode).add(clickEvent);
+            clickEvents.computeIfAbsent(shortcode, k -> Collections.synchronizedList(new ArrayList<>()))
+                    .add(clickEvent);
             log.debug("Recorded click event for short code: {}", shortcode);
         }
     }
@@ -118,16 +137,39 @@ public class UrlShortnerService implements IUrlShortnerService {
         UrlData urlData = urlMappings.get(shortcode);
         if (urlData == null)
             return Optional.empty();
+        return Optional.of(toStats(urlData));
+    }
 
-        return Optional.of(UrlStatsResponse.builder()
-                .shortCode(shortcode)
+    @Override
+    public List<UrlStatsResponse> getUrlStats(Collection<String> shortcodes) {
+        return new LinkedHashSet<>(shortcodes).stream()
+                .filter(Objects::nonNull)
+                .map(urlMappings::get)
+                .filter(Objects::nonNull)
+                .map(this::toStats)
+                .toList();
+    }
+
+    private UrlStatsResponse toStats(UrlData urlData) {
+        LinkStatus status = statusOf(urlData);
+        return UrlStatsResponse.builder()
+                .shortCode(urlData.getShortCode())
+                .shortUrl(buildShortUrl(urlData.getShortCode()))
                 .originalUrl(urlData.getOrginalUrl())
                 .clickCount(urlData.getClickCount())
                 .createdAt(urlData.getCreatedAt())
                 .expiresAt(urlData.getExpiresAt())
-                .isActive(urlData.isActive())
+                .deletedAt(urlData.getDeletedAt())
+                .status(status)
+                .isActive(status == LinkStatus.ACTIVE)
                 .createdBy(urlData.getCreatedBy())
-                .build());
+                .build();
+    }
+
+    private LinkStatus statusOf(UrlData urlData) {
+        if (urlData.getDeletedAt() != null) return LinkStatus.DELETED;
+        if (isExpired(urlData)) return LinkStatus.EXPIRED;
+        return urlData.isActive() ? LinkStatus.ACTIVE : LinkStatus.EXPIRED;
     }
 
     @Override
@@ -136,7 +178,11 @@ public class UrlShortnerService implements IUrlShortnerService {
         if (urlData == null)
             return Optional.empty();
 
-        List<ClickEvent> clicks = clickEvents.getOrDefault(shortcode, new ArrayList<>());
+        List<ClickEvent> clicks;
+        List<ClickEvent> stored = clickEvents.getOrDefault(shortcode, List.of());
+        synchronized (stored) {
+            clicks = new ArrayList<>(stored);
+        }
         Map<String, Integer> clicksByreferrer = clicks.stream().filter(c -> c.getReferrer() != null)
                 .collect(Collectors.groupingBy(ClickEvent::getReferrer, Collectors.summingInt(e -> 1)));
 
@@ -148,13 +194,18 @@ public class UrlShortnerService implements IUrlShortnerService {
                 .collect(Collectors.groupingBy(c -> c.getTimestamp().toLocalDate().toString(),
                         Collectors.summingInt(e -> 1)));
 
+        LinkStatus status = statusOf(urlData);
         List<ClickEvent> recentClicks = clicks.stream()
                 .sorted((a, b) -> b.getTimestamp().compareTo(a.getTimestamp())).limit(10)
                 .toList();
         return Optional.of(
                 UrlAnalyticsResponse.builder()
                         .shortCode(shortcode)
+                        .shortUrl(buildShortUrl(shortcode))
                         .originalUrl(urlData.getOrginalUrl())
+                        .status(status)
+                        .isActive(status == LinkStatus.ACTIVE)
+                        .deletedAt(urlData.getDeletedAt())
                         .totalClicks(urlData.getClickCount())
                         .createdAt(urlData.getCreatedAt())
                         .expiresAt(urlData.getExpiresAt())
@@ -170,6 +221,9 @@ public class UrlShortnerService implements IUrlShortnerService {
         UrlData urlData = urlMappings.get(shortcode);
         if (urlData != null) {
             urlData.setActive(false);
+            if (urlData.getDeletedAt() == null) {
+                urlData.setDeletedAt(LocalDateTime.now());
+            }
             deleteCachedUrl(shortcode);
             log.info("Deleted Cached url for {}", shortcode);
             return true;
@@ -223,11 +277,18 @@ public class UrlShortnerService implements IUrlShortnerService {
         return normalized + "/api/" + shortCode;
     }
 
-    private void cacheUrl(String shortCode, String originalUrl) {
+    private void cacheUrl(UrlData urlData) {
+        // Never cache past the link's own expiry, or the redirect would outlive it.
+        Duration ttl = Duration.ofMinutes(cacheTtlMinutes);
+        if (urlData.getExpiresAt() != null) {
+            Duration untilExpiry = Duration.between(LocalDateTime.now(), urlData.getExpiresAt());
+            if (untilExpiry.isNegative() || untilExpiry.isZero()) return;
+            if (untilExpiry.compareTo(ttl) < 0) ttl = untilExpiry;
+        }
         try {
-            redisTemplate.opsForValue().set("url:" + shortCode, originalUrl, cacheTtlMinutes, TimeUnit.MINUTES);
+            redisTemplate.opsForValue().set("url:" + urlData.getShortCode(), urlData.getOrginalUrl(), ttl);
         } catch (Exception e) {
-            log.warn("Failed to cache URL for {}: {}", shortCode, e.getMessage());
+            log.warn("Failed to cache URL for {}: {}", urlData.getShortCode(), e.getMessage());
         }
     }
 

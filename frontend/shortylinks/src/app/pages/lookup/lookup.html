@@ -1,0 +1,78 @@
+<div class="sl-container sl-page">
+  <section class="sl-hero">
+    <h1 class="sl-h1">Look up a link</h1>
+    <p class="sl-lead">Enter a short code or short URL to see its stats.</p>
+  </section>
+
+  <form class="sl-card sl-card--sticker sl-lookup" novalidate (submit)="submit($event)">
+    <label class="sl-label" for="lk">Short code or short URL</label>
+    <div class="sl-shorten__row">
+      <div class="sl-input-wrap">
+        <svg slIcon="search"></svg>
+        <input
+          #lk
+          id="lk"
+          class="sl-input sl-input--lg"
+          style="font-family: var(--sl-font-mono); font-size: 17px"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          [placeholder]="'aB3xY9 or ' + apiDisplay + '/aB3xY9'"
+          [value]="q()"
+          (input)="setQ($any($event.target).value)"
+          aria-describedby="lk-hint"
+          [attr.aria-invalid]="isBad() ? 'true' : 'false'"
+        />
+      </div>
+      <button class="sl-btn sl-btn--primary sl-btn--lg" type="submit" [disabled]="loading()" [attr.aria-busy]="loading()">
+        @if (loading()) {
+          <span class="sl-spinner" aria-hidden="true"></span>Looking up…
+        } @else {
+          See stats<svg slIcon="arrow-right"></svg>
+        }
+      </button>
+    </div>
+    @if (parsed(); as p) {
+      <p class="sl-help" id="lk-hint">
+        <svg slIcon="check" class="sl-ic--sm" style="color: var(--sl-success)"></svg>Short code&nbsp;<span class="sl-code" style="color: var(--sl-ink)">{{ p.code }}</span>{{ p.fromUrl ? ' found in the link' : ' ready to look up' }}
+      </p>
+    } @else if (isBad()) {
+      <p class="sl-error" id="lk-hint"><svg slIcon="alert" class="sl-ic--sm"></svg>That doesn't look like a short code. Use letters, numbers, - or _.</p>
+    } @else if (submitted()) {
+      <p class="sl-error" id="lk-hint"><svg slIcon="alert" class="sl-ic--sm"></svg>Enter a short code first.</p>
+    } @else {
+      <p class="sl-help" id="lk-hint">Paste the code (aB3xY9) or the whole short link. Codes are case-sensitive.</p>
+    }
+    @if (error(); as err) {
+      <p class="sl-error" role="alert"><svg slIcon="alert" class="sl-ic--sm"></svg>{{ err }}</p>
+    }
+  </form>
+
+  @if (notFound(); as code) {
+    <section class="sl-card sl-lookup sl-empty" role="alert" style="padding: 40px 28px">
+      <sl-mascot mood="puzzled" [width]="200" />
+      <h2 class="sl-empty__title">Short code not found</h2>
+      <p class="sl-empty__msg">
+        Nothing lives at <span class="sl-code" style="color: var(--sl-ink)">{{ apiDisplay }}/{{ code }}</span>. Codes are case-sensitive, so check each letter. The server also keeps links in memory, so a restart clears them.
+      </p>
+      <div class="sl-empty__actions">
+        <button type="button" class="sl-btn sl-btn--secondary" (click)="clear(lk)">Try another code</button>
+        <a class="sl-btn sl-btn--primary" routerLink="/">Shorten a new link</a>
+      </div>
+    </section>
+  } @else if (recent().length > 0) {
+    <section class="sl-lookup" style="padding: 0; gap: 12px" aria-labelledby="recent-title">
+      <h2 id="recent-title" class="sl-label" style="color: var(--sl-ink-2)">From your links on this device</h2>
+      <div class="sl-chips">
+        @for (l of recent(); track l.shortCode) {
+          <a class="sl-chip" [routerLink]="['/analytics', l.shortCode]">
+            <span class="sl-code">{{ l.shortCode }}</span>
+            @if (l.clickCount !== null) {
+              <span class="sl-chip__count">{{ l.clickCount }} {{ l.clickCount === 1 ? 'click' : 'clicks' }}</span>
+            }
+          </a>
+        }
+      </div>
+    </section>
+  }
+</div>

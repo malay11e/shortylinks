@@ -7,7 +7,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 
-    public void addCorsMapping(CorsRegistry corsRegistry) {
+    @Override
+    public void addCorsMappings(CorsRegistry corsRegistry) {
         corsRegistry.addMapping("/api/**")
                 .allowedOrigins("http://localhost:4200", "http://localhost:8082")
                 .allowedMethods("GET", "POST", "DELETE", "OPTIONS")

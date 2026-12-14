@@ -1,0 +1,34 @@
+<div class="sl-root" [attr.data-theme]="themes.theme()">
+  <a class="sl-skip" href="#main">Skip to content</a>
+
+  <header class="sl-nav">
+    <div class="sl-container sl-nav__inner">
+      <a class="sl-logo" routerLink="/" aria-label="ShortyLinks home">
+        <span class="sl-logo__mark" aria-hidden="true"><svg slIcon="logo" style="stroke-width: 2.6"></svg></span>
+        <span class="sl-logo__word">Shorty<span>Links</span></span>
+      </a>
+      <nav class="sl-navlinks" aria-label="Main">
+        <a routerLink="/" routerLinkActive="is-active" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: true }">Shorten</a>
+        <a routerLink="/links" routerLinkActive="is-active" ariaCurrentWhenActive="page">My Links</a>
+        <a routerLink="/lookup" routerLinkActive="is-active" ariaCurrentWhenActive="page">Lookup</a>
+      </nav>
+      <button class="sl-btn sl-btn--ghost sl-btn--icon sl-nav__theme" type="button" [attr.aria-label]="themeLabel()" [title]="themeLabel()" (click)="themes.toggle()">
+        <svg [slIcon]="themes.theme() === 'dark' ? 'sun' : 'moon'"></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <router-outlet />
+  </main>
+
+  <footer class="sl-container">
+    <div class="sl-footer">
+      <span>ShortyLinks · short links with stats</span>
+      <span class="sl-footer__credit">Made by <strong>Malay Jogi</strong></span>
+      <span class="sl-mono sl-footer__api">API: {{ apiDisplay }}</span>
+    </div>
+  </footer>
+
+  <sl-toasts />
+</div>

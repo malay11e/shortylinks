@@ -1,0 +1,225 @@
+<div class="sl-container sl-page">
+  <section class="sl-hero">
+    <p class="sl-eyebrow"><span class="sl-eyebrow__dot" aria-hidden="true"></span>Free · No sign-up · Stats for every link</p>
+    <h1 class="sl-display">Long links, <span class="sl-hl">made shorty.</span></h1>
+    <p class="sl-lead">Paste any URL to get a tiny link and a QR code, then watch the clicks roll in.</p>
+  </section>
+
+  <form class="sl-card sl-card--sticker sl-shorten sl-narrow" novalidate (submit)="submit($event)">
+    <div class="sl-shorten__row">
+      <div class="sl-field" style="flex: 1">
+        <label class="sl-sr" for="long-url">Long URL</label>
+        <div class="sl-input-wrap">
+          <svg slIcon="link"></svg>
+          <input
+            #urlInput
+            id="long-url"
+            class="sl-input sl-input--lg"
+            type="url"
+            inputmode="url"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Paste a long URL…"
+            [value]="url()"
+            (input)="setUrl($any($event.target).value)"
+            [attr.aria-invalid]="urlError() ? 'true' : 'false'"
+            aria-describedby="url-msg"
+          />
+        </div>
+        @if (urlError(); as msg) {
+          <p class="sl-error" id="url-msg"><svg slIcon="alert" class="sl-ic--sm"></svg>{{ msg }}</p>
+        }
+      </div>
+      <button class="sl-btn sl-btn--primary sl-btn--lg" type="submit" [disabled]="rl.blocked()" [class.is-loading]="loading()" [attr.aria-busy]="loading()">
+        @if (rl.blocked()) {
+          <svg slIcon="clock"></svg><span>Wait {{ countdown() }}</span>
+        } @else if (loading()) {
+          <span class="sl-spinner" aria-hidden="true"></span><span>Shortening…</span>
+        } @else {
+          <span>Shorten</span><svg slIcon="arrow-right"></svg>
+        }
+      </button>
+    </div>
+
+    <button type="button" class="sl-disclosure" [attr.aria-expanded]="advOpen()" aria-controls="adv-panel" (click)="advOpen.set(!advOpen())">
+      <svg slIcon="sliders"></svg>Advanced options<svg slIcon="chevron-down" class="sl-ic--sm sl-chev"></svg>
+    </button>
+
+    @if (advOpen()) {
+      <div id="adv-panel" class="sl-adv">
+        <div class="sl-field">
+          <label class="sl-label" for="alias">Custom alias<span class="sl-optional">optional</span></label>
+          <div class="sl-affix" [class.is-invalid]="aliasMsg()">
+            <span class="sl-affix__prefix" aria-hidden="true">{{ apiDisplay }}/</span>
+            <input
+              id="alias"
+              class="sl-affix__input"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="my-link"
+              maxlength="32"
+              [value]="alias()"
+              (input)="setAlias($any($event.target).value)"
+              [attr.aria-invalid]="aliasMsg() ? 'true' : 'false'"
+              aria-describedby="alias-msg"
+            />
+          </div>
+          @if (aliasMsg(); as msg) {
+            <p class="sl-error" id="alias-msg"><svg slIcon="alert" class="sl-ic--sm"></svg>{{ msg }}</p>
+          } @else {
+            <p class="sl-help" id="alias-msg">Letters, numbers, - and _. Leave empty for a random code.</p>
+          }
+        </div>
+
+        <div class="sl-field">
+          <label class="sl-label" for="expires">Expires at<span class="sl-optional">optional</span></label>
+          <input
+            id="expires"
+            class="sl-input"
+            type="datetime-local"
+            step="60"
+            [min]="minExp()"
+            [value]="expInputValue()"
+            (change)="setCustomExp($any($event.target).value)"
+            [attr.aria-invalid]="expMsg() ? 'true' : 'false'"
+            aria-describedby="exp-msg"
+          />
+          <div class="sl-chips" role="group" aria-label="Quick expiry">
+            @for (c of chips; track c.label) {
+              <button type="button" class="sl-chip" [class.is-selected]="chip() === c.label" [attr.aria-pressed]="chip() === c.label" (click)="pickChip(c.label)">
+                {{ c.label }}
+              </button>
+            }
+          </div>
+          @if (expMsg(); as msg) {
+            <p class="sl-error" id="exp-msg"><svg slIcon="alert" class="sl-ic--sm"></svg>{{ msg }}</p>
+          } @else {
+            <p class="sl-help" id="exp-msg"><svg slIcon="clock" class="sl-ic--sm"></svg>{{ expHelp() }}</p>
+          }
+        </div>
+      </div>
+    }
+
+    @if (formError(); as msg) {
+      <div class="sl-banner sl-banner--error" role="alert">
+        <svg slIcon="alert"></svg>
+        <div class="sl-banner__body">
+          <p class="sl-banner__title">Couldn't shorten that link</p>
+          <p class="sl-banner__msg">{{ msg }}</p>
+        </div>
+        <button type="button" class="sl-btn sl-btn--ghost sl-btn--icon" aria-label="Dismiss error" (click)="formError.set(null)">
+          <svg slIcon="x" class="sl-ic--sm"></svg>
+        </button>
+      </div>
+    }
+
+    <div class="sl-shorten__foot">
+      <span class="sl-meter" [class.sl-meter--low]="rl.minuteLeft() === 0" aria-live="polite">
+        <span class="sl-meter__dots" aria-hidden="true">
+          @for (used of minDots(); track $index) {
+            <span class="sl-meter__dot" [class.is-used]="used"></span>
+          }
+        </span>
+        <span><strong>{{ rl.minuteLeft() }} of {{ rl.minuteLimit() }}</strong> left this minute · <strong>{{ rl.hourLeft() }} of {{ rl.hourLimit() }}</strong> this hour</span>
+      </span>
+      <span class="sl-help">Links you create are saved on this device.</span>
+    </div>
+  </form>
+
+  @if (result(); as r) {
+    <section class="sl-card sl-card--sticker sl-result sl-narrow" aria-labelledby="result-title">
+      <div class="sl-result__main">
+        <div class="sl-result__head">
+          <span class="sl-badge sl-badge--active">Active</span>
+          <h2 id="result-title" class="sl-h4">Your shorty is ready</h2>
+        </div>
+        <p class="sl-result__url">
+          <span class="sl-result__host">{{ shortHost() }}</span><span class="sl-result__code">{{ r.shortCode }}</span>
+        </p>
+        <div class="sl-result__actions">
+          <button type="button" class="sl-btn sl-btn--primary" [class.is-copied]="copier.is('result')" (click)="copyResult()">
+            <svg [slIcon]="copier.is('result') ? 'check' : 'copy'"></svg>
+            <span aria-live="polite">{{ copier.is('result') ? 'Copied!' : 'Copy' }}</span>
+          </button>
+          <a class="sl-btn sl-btn--secondary" [href]="r.shortUrl" target="_blank" rel="noopener"><svg slIcon="external"></svg>Open</a>
+        </div>
+        <dl class="sl-meta">
+          <div>
+            <dt>Original URL</dt>
+            <dd>
+              <span class="sl-tipwrap" tabindex="0">
+                <span class="sl-truncate sl-mono" style="font-size: 14px">{{ stripScheme(r.originalUrl) }}</span>
+                <span class="sl-tip" role="tooltip">{{ r.originalUrl }}</span>
+              </span>
+            </dd>
+          </div>
+          <div><dt>Created</dt><dd>{{ resultCreated() }}</dd></div>
+          <div>
+            <dt>Expiry</dt>
+            <dd><svg slIcon="clock" class="sl-ic--sm" style="color: var(--sl-ink-3)"></svg>{{ resultExpiry() }}</dd>
+          </div>
+        </dl>
+        <div class="sl-result__links">
+          <a class="sl-link" [routerLink]="['/analytics', r.shortCode]"><svg slIcon="chart"></svg>View analytics</a>
+          <button type="button" class="sl-link" (click)="shortenAnother()"><svg slIcon="plus"></svg>Shorten another</button>
+        </div>
+      </div>
+      <sl-qr-code [value]="r.shortUrl" [label]="stripScheme(r.shortUrl)" [fileName]="'shorty-' + r.shortCode" />
+    </section>
+  }
+
+  @if (rl.blocked()) {
+    <section class="sl-card sl-rl sl-narrow" role="status" aria-live="polite">
+      <div class="sl-rl__ring" [style.--p]="ringPct()">
+        <div class="sl-rl__inner"><span class="sl-rl__time">{{ countdown() }}</span><span class="sl-rl__cap">until reset</span></div>
+      </div>
+      <div class="sl-rl__body">
+        <h2 class="sl-h3">Whoa, speedy! Take a quick breather.</h2>
+        @if (rl.hourExhausted()) {
+          <p style="color: var(--sl-ink-2)">You've made {{ rl.hourLimit() }} links in the last hour, which is the limit. You can shorten again in <strong>{{ countdown() }}</strong>.</p>
+        } @else {
+          <p style="color: var(--sl-ink-2)">You've made {{ rl.minuteLimit() }} links in the last minute, which is the limit. You can shorten again in <strong>{{ countdown() }}</strong>.</p>
+        }
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <span class="sl-meter">
+            <span style="width: 92px">This minute</span>
+            <span class="sl-meter__dots" aria-hidden="true">
+              @for (used of minDots(); track $index) {
+                <span class="sl-meter__dot" [class.is-used]="used"></span>
+              }
+            </span>
+            <span><strong>{{ rl.minuteLeft() }} of {{ rl.minuteLimit() }}</strong> left</span>
+          </span>
+          <span class="sl-meter" [class.sl-meter--low]="rl.hourLeft() <= 2">
+            <span style="width: 92px">This hour</span>
+            <span class="sl-meter__dots" aria-hidden="true">
+              @for (used of hourDots(); track $index) {
+                <span class="sl-meter__dot" [class.is-used]="used"></span>
+              }
+            </span>
+            <span><strong>{{ rl.hourLeft() }} of {{ rl.hourLimit() }}</strong> left</span>
+          </span>
+        </div>
+        <p class="sl-help">Your existing links and their analytics keep working while you wait.</p>
+      </div>
+    </section>
+  }
+
+  @if (!result() && !rl.blocked()) {
+    <section class="sl-features sl-narrow" aria-label="Why ShortyLinks">
+      <div class="sl-card sl-feature">
+        <span class="sl-feature__icon"><svg slIcon="lock"></svg></span>
+        <div><h2 class="sl-h4" style="font-size: 16px">No account needed</h2><p class="sl-small sl-muted">Anyone can shorten. Anyone with the code can see its stats.</p></div>
+      </div>
+      <div class="sl-card sl-feature">
+        <span class="sl-feature__icon"><svg slIcon="chart"></svg></span>
+        <div><h2 class="sl-h4" style="font-size: 16px">Live analytics</h2><p class="sl-small sl-muted">Clicks by day, by hour and by referrer.</p></div>
+      </div>
+      <div class="sl-card sl-feature">
+        <span class="sl-feature__icon"><svg slIcon="qr"></svg></span>
+        <div><h2 class="sl-h4" style="font-size: 16px">QR code included</h2><p class="sl-small sl-muted">Generated in your browser, ready to download.</p></div>
+      </div>
+    </section>
+  }
+</div>

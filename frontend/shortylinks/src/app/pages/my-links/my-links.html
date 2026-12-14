@@ -1,0 +1,174 @@
+<div class="sl-container sl-page">
+  <div class="sl-pagehead">
+    <div style="display: flex; flex-direction: column; gap: 4px">
+      <h1 class="sl-h1">My Links</h1>
+      <p class="sl-muted">Links created on this device · {{ countLabel() }}</p>
+    </div>
+    <div class="sl-row">
+      @if (total() > 0) {
+        <button type="button" class="sl-btn sl-btn--secondary" (click)="sync()" [disabled]="syncing()" [attr.aria-busy]="syncing()">
+          @if (syncing()) {
+            <span class="sl-spinner" aria-hidden="true"></span>
+          } @else {
+            <svg slIcon="refresh"></svg>
+          }
+          Refresh
+        </button>
+      }
+      <a class="sl-btn sl-btn--primary" routerLink="/"><svg slIcon="plus"></svg>New link</a>
+    </div>
+  </div>
+
+  @if (total() === 0) {
+    <section class="sl-card sl-empty" style="padding: 56px 24px">
+      <sl-mascot mood="happy" />
+      <h2 class="sl-empty__title">No links on this device yet</h2>
+      <p class="sl-empty__msg">Shorty is ready to help. Links you shorten in this browser show up here, with their clicks and status.</p>
+      <div class="sl-empty__actions">
+        <a class="sl-btn sl-btn--primary" routerLink="/"><svg slIcon="plus"></svg>Shorten your first link</a>
+        <a class="sl-btn sl-btn--secondary" routerLink="/lookup"><svg slIcon="search"></svg>Look up a code</a>
+      </div>
+    </section>
+  } @else {
+    @if (syncError(); as err) {
+      <div class="sl-banner sl-banner--warn" role="alert">
+        <svg slIcon="alert"></svg>
+        <div class="sl-banner__body">
+          <p class="sl-banner__title">Couldn't refresh from the server</p>
+          <p class="sl-banner__msg">{{ err }} Showing the last known status.</p>
+        </div>
+        <div class="sl-banner__actions"><button type="button" class="sl-btn sl-btn--secondary sl-btn--sm" (click)="sync()">Try again</button></div>
+      </div>
+    }
+
+    <p class="sl-note">
+      <svg slIcon="info"></svg>
+      <span>This list lives in this browser only. The server keeps links in memory, so after a server restart older links show as <strong>Unavailable</strong>.</span>
+    </p>
+
+    <div class="sl-toolbar">
+      <div class="sl-input-wrap sl-input-wrap--sm" style="flex: 0 1 360px">
+        <svg slIcon="search"></svg>
+        <label class="sl-sr" for="q">Search links</label>
+        <input id="q" class="sl-input" type="search" placeholder="Search code or URL" [value]="q()" (input)="q.set($any($event.target).value)" />
+      </div>
+      <div class="sl-chips" role="group" aria-label="Filter by status">
+        @for (f of filters(); track f.value) {
+          <button type="button" class="sl-chip" [class.is-selected]="filter() === f.value" [attr.aria-pressed]="filter() === f.value" (click)="setFilter(f.value)">
+            {{ f.label }}<span class="sl-chip__count">{{ f.count }}</span>
+          </button>
+        }
+      </div>
+    </div>
+
+    @if (rows().length === 0) {
+      <section class="sl-card sl-empty sl-empty--sm">
+        <span class="sl-empty__icon"><svg slIcon="search" class="sl-ic--lg"></svg></span>
+        <h2 class="sl-empty__title">No links match your search</h2>
+        <p class="sl-empty__msg">Try a different code or part of the URL, or clear the filter.</p>
+        <button type="button" class="sl-btn sl-btn--secondary sl-btn--sm" (click)="clearFilters()">Clear search and filter</button>
+      </section>
+    } @else {
+      <!-- Desktop table -->
+      <div class="sl-card sl-only-desktop" style="overflow: hidden">
+        <div class="sl-table-wrap">
+          <div class="sl-dtable" role="table" aria-label="Links created on this device" style="--cols: 112px minmax(0, 1fr) 76px 128px 148px 136px 228px; min-width: 1000px">
+            <div role="rowgroup">
+              <div class="sl-dtable__row" role="row">
+                <div class="sl-dtable__th" role="columnheader">Short code</div>
+                <div class="sl-dtable__th" role="columnheader">Original URL</div>
+                <div class="sl-dtable__th sl-num" role="columnheader">Clicks</div>
+                <div class="sl-dtable__th" role="columnheader">Created</div>
+                <div class="sl-dtable__th" role="columnheader">Expires</div>
+                <div class="sl-dtable__th" role="columnheader">Status</div>
+                <div class="sl-dtable__th" role="columnheader"><span class="sl-sr">Actions</span></div>
+              </div>
+            </div>
+            <div class="sl-dtable__body" role="rowgroup">
+              @for (r of rows(); track r.code) {
+                <div class="sl-dtable__row" role="row">
+                  <div class="sl-dtable__td" role="cell"><span class="sl-code">{{ r.code }}</span></div>
+                  <div class="sl-dtable__td" role="cell">
+                    <span class="sl-tipwrap" tabindex="0">
+                      <span class="sl-truncate sl-mono" style="font-size: 14px; color: var(--sl-ink-2)">{{ r.short }}</span>
+                      <span class="sl-tip" role="tooltip">{{ r.url }}</span>
+                    </span>
+                  </div>
+                  <div class="sl-dtable__td sl-num" role="cell"><span style="font-weight: 600">{{ r.clicksLabel }}</span></div>
+                  <div class="sl-dtable__td sl-nowrap" role="cell">{{ r.created }}</div>
+                  <div class="sl-dtable__td" role="cell"><div class="sl-nowrap">{{ r.expires }}</div><div class="sl-xs sl-muted">{{ r.expRel }}</div></div>
+                  <div class="sl-dtable__td" role="cell"><sl-status-badge [status]="r.status" /></div>
+                  <div class="sl-dtable__td" role="cell">
+                    <ng-container *ngTemplateOutlet="actions; context: { $implicit: r, wide: true }" />
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile cards -->
+      <div class="sl-only-mobile">
+        @for (r of rows(); track r.code) {
+          <article class="sl-card sl-lcard" [attr.aria-label]="'Link ' + r.code">
+            <div class="sl-lcard__top"><span class="sl-code" style="font-size: 17px">{{ r.code }}</span><sl-status-badge [status]="r.status" /></div>
+            <p class="sl-truncate sl-mono" style="font-size: 13px; color: var(--sl-ink-2)">{{ r.short }}</p>
+            <p class="sl-lcard__meta"><span>{{ r.clicksText }}</span><span>Created {{ r.created }}</span><span>{{ r.expText }}</span></p>
+            <div class="sl-lcard__actions">
+              <ng-container *ngTemplateOutlet="actions; context: { $implicit: r, wide: false }" />
+            </div>
+          </article>
+        }
+      </div>
+    }
+
+    <div class="sl-row" style="justify-content: space-between">
+      <p class="sl-small sl-muted">Removing from history only clears this browser. Delete turns the link off on the server.</p>
+      <button type="button" class="sl-btn sl-btn--ghost sl-btn--sm" (click)="confirmClear.set(true)"><svg slIcon="reset" class="sl-ic--sm"></svg>Clear history</button>
+    </div>
+  }
+</div>
+
+<ng-template #actions let-r let-wide="wide">
+  <div [class.sl-actions]="wide" [style.display]="wide ? null : 'contents'">
+    <button type="button" class="sl-btn sl-btn--ghost sl-btn--icon" [attr.aria-label]="'Copy short link ' + r.code" [title]="copier.is(r.code) ? 'Copied!' : 'Copy'" [disabled]="r.status !== 'active'" (click)="copy(r)">
+      @if (copier.is(r.code)) {
+        <svg slIcon="check" style="color: var(--sl-success)"></svg>
+      } @else {
+        <svg slIcon="copy"></svg>
+      }
+    </button>
+    <button type="button" class="sl-btn sl-btn--ghost sl-btn--icon" [attr.aria-label]="'Open ' + r.code + ' in a new tab'" title="Open" [disabled]="r.status !== 'active'" (click)="open(r)">
+      <svg slIcon="external"></svg>
+    </button>
+    @if (r.status !== 'unavailable') {
+      <a class="sl-btn sl-btn--ghost sl-btn--icon" [routerLink]="['/analytics', r.code]" [attr.aria-label]="'View analytics for ' + r.code" title="View analytics"><svg slIcon="chart"></svg></a>
+    } @else {
+      <button type="button" class="sl-btn sl-btn--ghost sl-btn--icon" disabled [attr.aria-label]="'Analytics unavailable for ' + r.code"><svg slIcon="chart"></svg></button>
+    }
+    @if (!wide) {
+      <span style="flex: 1"></span>
+    }
+    <button type="button" class="sl-btn sl-btn--ghost sl-btn--icon" [attr.aria-label]="'Delete ' + r.code + ' on the server'" title="Delete" [disabled]="r.status !== 'active' && r.status !== 'expired'" (click)="confirmDelete.set(r.code)" style="color: var(--sl-danger)">
+      <svg slIcon="trash"></svg>
+    </button>
+    <button type="button" class="sl-btn sl-btn--ghost sl-btn--icon" [attr.aria-label]="'Remove ' + r.code + ' from history on this device'" title="Remove from history" (click)="remove(r)">
+      <svg slIcon="minus-circle"></svg>
+    </button>
+  </div>
+</ng-template>
+
+@if (confirmDelete(); as code) {
+  <sl-confirm-dialog [busy]="deleting()" (confirm)="doDelete()" (cancel)="confirmDelete.set(null)">
+    <span dialog-title>Delete <span class="sl-code">{{ code }}</span>?</span>
+    The short link stops redirecting right away. Its analytics stay available as a read-only record. This can't be undone.
+  </sl-confirm-dialog>
+}
+
+@if (confirmClear()) {
+  <sl-confirm-dialog confirmLabel="Clear history" (confirm)="doClear()" (cancel)="confirmClear.set(false)">
+    <span dialog-title>Clear history on this device?</span>
+    This removes all {{ total() }} links from this browser's list. The links keep working on the server, and you can still look them up by code.
+  </sl-confirm-dialog>
+}
